@@ -17,7 +17,10 @@ export function proxy(request: NextRequest) {
   );
 
   const isProtectedWorkspace =
-    pathname === "/" || pathname.startsWith("/settings");
+    pathname === "/" ||
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/composer") ||
+    pathname.startsWith("/media");
 
   if (isProtectedWorkspace && !hasSessionCookie) {
     const loginUrl = new URL("/login", request.url);
@@ -32,5 +35,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/settings/:path*"],
+  matcher: ["/", "/settings/:path*", "/composer/:path*", "/media/:path*"],
 };

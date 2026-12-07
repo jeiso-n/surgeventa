@@ -100,9 +100,9 @@ Vercel's free Hobby tier restricts built-in cron jobs to **once per day** (±59 
 ## 6. Media Storage Strategy (Zero-Spend & Credit-Card-Free)
 
 - **Important Constraint Found During Research:** Cloudflare R2 has a 10 GB free tier, **but requires a credit card on file** to activate due to usage-based overage billing.
-- **Portable Adapter Design (`StorageProvider` in Milestone 3):**
-  - **Local / Self-Hosted Mode (`local`):** Stores validated uploads in `./storage/local` (gitignored) with MIME magic-byte verification and strict size limits.
-  - **Public URL Requirement for Meta APIs:** Instagram and Threads Graph APIs require publicly reachable HTTPS URLs when creating media containers. Before enabling live Instagram/Threads publishing in cloud deployments, we will support either a **card-free hard-capped object store** (such as Upstash Blob or Supabase Storage free tier) or a user-approved S3-compatible provider.
+- **Implemented Portable Adapter (`StorageProvider` in `src/server/storage/`):**
+  - **Local / Self-Hosted Mode (`LocalFilesystemStorageProvider`):** Stores magic-byte-validated uploads in `./storage/local` (gitignored, outside `public/`) using randomized UUID keys (`users/<userId>/<uuid>.<ext>`), path-traversal guards, configurable `MAX_MEDIA_UPLOAD_MB` limits, and authenticated streaming via `GET /api/v1/media/[id]/file`.
+  - **Honest Deployment Limitation:** Local filesystem storage is **unsuitable for ephemeral serverless platforms** (such as Vercel Serverless Functions) where container filesystems reset across deployments or cold starts. Before deploying to ephemeral serverless hosts or enabling live Meta (Instagram/Threads) publishing that requires publicly reachable HTTPS URLs, swap in a durable S3-compatible or card-free hard-capped object `StorageProvider` without changing business logic or database metadata.
 
 ---
 

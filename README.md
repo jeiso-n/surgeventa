@@ -23,25 +23,28 @@ Surgeventa is a self-controlled, production-minded unified social media publishi
 
 ```text
 src/
-├── app/                   # Next.js App Router pages (/, /login, /register, /settings) & API Route Handlers
+├── app/                   # Next.js App Router pages (/, /composer, /media, /settings, /login, /register) & API Route Handlers
 │   └── api/
 │       ├── auth/[...all]/ # Better Auth endpoints (cookies + bearer)
 │       ├── health/        # Safe runtime & Neon database readiness probe
-│       └── v1/            # Decoupled JSON REST endpoints shared by web & planned Flutter Android client
+│       └── v1/            # Decoupled JSON REST endpoints (/me, /settings*, /media*, /drafts*) shared by web & planned Flutter Android client
 ├── components/
 │   ├── auth/              # Login & registration forms and auth shell
+│   ├── composer/          # Unified multi-platform draft composer, live validation & platform previews
+│   ├── media/             # Media Library uploader, progress feedback & private preview grid
 │   ├── settings/          # Profile, timezone, publishing defaults, email, password & active sessions UI
 │   ├── ui/                # Reusable design system primitives (Button, Badge, Card, Input, Label, Alert, EmptyState)
 │   └── workspace/         # Protected workspace navigation shell, readiness strip, platform capability matrix
-├── domain/                # Pure domain definitions (9 platforms, timezone & settings schemas)
+├── domain/                # Pure domain definitions (9 platforms, media magic-byte/dimensions, composer validation, timezone & settings)
 ├── lib/                   # Shared utilities, auth client, and Zod environment readiness parser
 ├── proxy.ts               # Next.js 16 optimistic session-cookie guard (paired with server DB verification)
 └── server/
     ├── auth/              # Better Auth server configuration and server/API session enforcement
-    ├── db/                # Portable PostgreSQL pool and Drizzle schema (9 tables)
+    ├── db/                # Portable PostgreSQL pool and Drizzle schema (10 tables)
     ├── platforms/         # PlatformAdapter contract for direct API and assisted workflows
     ├── security/          # AES-256-GCM token encryption at rest
-    └── services/          # Strictly user-scoped settings, session, and workspace services
+    ├── services/          # Strictly user-scoped media, draft, settings, session, and workspace services
+    └── storage/           # Pluggable StorageProvider interface + secure LocalFilesystemStorageProvider
 docs/
 ├── ARCHITECTURE.md        # Technical architecture, cross-device Flutter plan, Neon setup, security & risks
 ├── ROADMAP.md             # Milestone breakdown and progress

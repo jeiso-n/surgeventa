@@ -1,9 +1,13 @@
 import "server-only";
+import { setDefaultResultOrder } from "node:dns";
 import { sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { getEnvironmentReadiness, parseEnv } from "@/lib/env";
 import * as schema from "./schema";
+
+// Prefer IPv4 when resolving remote PostgreSQL hosts to avoid 21s IPv6 connect blackholes.
+setDefaultResultOrder("ipv4first");
 
 export type Database = NodePgDatabase<typeof schema>;
 
@@ -39,10 +43,11 @@ export function getDb(): Database {
   if (!globalThis.__surgeventaPool) {
     globalThis.__surgeventaPool = new Pool({
       connectionString: env.DATABASE_URL,
-      // Keep pool compact for serverless environments and Neon Free Tier compute limits.
-      max: 5,
-      idleTimeoutMillis: 20_000,
-      connectionTimeoutMillis: 10_000,
+      // Keep pool compact and reuse warm TLS connections for Neon Free Tier.
+      max: 3,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 30_000,
+      keepAlive: true,
     });
   }
 
@@ -81,7 +86,8 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthResult> {
               'media_assets',
               'posts',
               'post_targets',
-              'post_media_attachments'
+              'post_media_attachments',
+              'post_platform_drafts'
             )
         ) AS tables_count
     `);

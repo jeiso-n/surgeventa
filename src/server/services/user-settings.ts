@@ -135,30 +135,26 @@ export async function updateUserSettings(
 export async function getUserWorkspaceSummary(userId: string): Promise<UserWorkspaceSummary> {
   const db = getDb();
 
-  const [[accountRow], [draftRow], [scheduledRow], [mediaRow]] = await Promise.all([
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(socialAccounts)
-      .where(eq(socialAccounts.userId, userId)),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(posts)
-      .where(and(eq(posts.userId, userId), eq(posts.status, "draft"))),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(posts)
-      .where(and(eq(posts.userId, userId), eq(posts.status, "scheduled"))),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(mediaAssets)
-      .where(eq(mediaAssets.userId, userId)),
-  ]);
+  // Single roundtrip over one warm pooled connection (avoids concurrent TLS handshakes).
+  const result = await db.execute<{
+    connected_accounts_count: number;
+    draft_posts_count: number;
+    scheduled_posts_count: number;
+    media_assets_count: number;
+  }>(sql`
+    SELECT
+      (SELECT count(*)::int FROM ${socialAccounts} WHERE ${socialAccounts.userId} = ${userId}) AS connected_accounts_count,
+      (SELECT count(*)::int FROM ${posts} WHERE ${posts.userId} = ${userId} AND ${posts.status} = 'draft') AS draft_posts_count,
+      (SELECT count(*)::int FROM ${posts} WHERE ${posts.userId} = ${userId} AND ${posts.status} = 'scheduled') AS scheduled_posts_count,
+      (SELECT count(*)::int FROM ${mediaAssets} WHERE ${mediaAssets.userId} = ${userId}) AS media_assets_count
+  `);
 
+  const row = result.rows[0];
   return {
-    connectedAccountsCount: Number(accountRow?.count ?? 0),
-    draftPostsCount: Number(draftRow?.count ?? 0),
-    scheduledPostsCount: Number(scheduledRow?.count ?? 0),
-    mediaAssetsCount: Number(mediaRow?.count ?? 0),
+    connectedAccountsCount: Number(row?.connected_accounts_count ?? 0),
+    draftPostsCount: Number(row?.draft_posts_count ?? 0),
+    scheduledPostsCount: Number(row?.scheduled_posts_count ?? 0),
+    mediaAssetsCount: Number(row?.media_assets_count ?? 0),
   };
 }
 

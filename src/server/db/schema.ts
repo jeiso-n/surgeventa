@@ -236,3 +236,28 @@ export const postMediaAttachments = pgTable(
     uniqueIndex("post_media_post_asset_uidx").on(table.postId, table.mediaAssetId),
   ],
 );
+
+/**
+ * Additive table storing per-platform draft selections and caption overrides
+ * prior to OAuth social account connections (Milestone 4+).
+ */
+export const postPlatformDrafts = pgTable(
+  "post_platform_drafts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    platform: platformEnum("platform").notNull(),
+    captionOverride: text("caption_override"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("post_platform_drafts_post_platform_uidx").on(
+      table.postId,
+      table.platform,
+    ),
+    index("post_platform_drafts_post_id_idx").on(table.postId),
+  ],
+);

@@ -6,6 +6,9 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     clearMocks: true,
+    fileParallelism: false,
+    testTimeout: 25_000,
+    hookTimeout: 25_000,
   },
   resolve: {
     alias: {

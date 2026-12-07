@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { SignOutButton } from "@/components/workspace/sign-out-button";
 import { cn } from "@/lib/cn";
 
-export type WorkspaceRouteKey = "dashboard" | "settings";
+export type WorkspaceRouteKey = "dashboard" | "composer" | "media" | "settings";
 
 export interface WorkspaceShellUser {
   displayName: string;
@@ -34,10 +34,10 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", label: "Dashboard", href: "/", icon: <LayoutDashboard className="h-4 w-4" /> },
+  { key: "composer", label: "Composer", href: "/composer", icon: <PenSquare className="h-4 w-4" /> },
+  { key: "media", label: "Media Library", href: "/media", icon: <FolderKanban className="h-4 w-4" /> },
   { label: "Social Accounts", icon: <Link2 className="h-4 w-4" />, milestoneTag: "M4" },
-  { label: "Composer", icon: <PenSquare className="h-4 w-4" />, milestoneTag: "M3" },
   { label: "Calendar", icon: <CalendarDays className="h-4 w-4" />, milestoneTag: "M5" },
-  { label: "Media Library", icon: <FolderKanban className="h-4 w-4" />, milestoneTag: "M3" },
   { label: "History & Analytics", icon: <BarChart3 className="h-4 w-4" />, milestoneTag: "M7" },
   { key: "settings", label: "Settings", href: "/settings", icon: <Settings className="h-4 w-4" /> },
 ];
@@ -63,11 +63,11 @@ export function AppShell({ activeRoute, pageTitle, user, children }: AppShellPro
               <span className="text-sm font-semibold tracking-tight block leading-none">
                 Surgeventa
               </span>
-              <span className="text-[11px] text-muted font-mono">v0.2 · Auth & Settings</span>
+              <span className="text-[11px] text-muted font-mono">v0.3 · Composer &amp; Media</span>
             </div>
           </Link>
           <Badge variant="brand" className="lg:hidden">
-            M2
+            M3
           </Badge>
         </div>
 

@@ -1,107 +1,86 @@
 # Surgeventa — Current Project Report
 
 **Official Product Name:** **Surgeventa** (`surgeventa`)  
-**Last Updated:** 2026-11-27  
-**Active Milestone:** Milestone 2 — Authentication & User Settings (**Completed & Verified**)  
-**Brand Correction Status:** **Completed & Verified** (`0` tracked occurrences of old spelling; checkpoint commit `aeda0fd` pushed to `origin/main`)  
-**Cross-Device Android Status:** **Architecture & API plan documented only** (Flutter Android implementation not started yet; scheduled for Milestone 8)  
+**Last Updated:** 2026-12-07  
+**Active Milestone:** Milestone 3 — Unified Content Composer, Media Library & Validation (**Implemented & Verified; Pending Independent Review Before Commit/Push**)  
 **ChatGPT Independent Review Verdict:** Pending review
 
 ---
 
 ## 1. Objective & Current State
 
-Surgeventa is a self-controlled, zero-spending unified social media publishing workspace built for portability across Neon PostgreSQL and standard Node/Next.js hosting, designed with a shared `/api/auth/*` + `/api/v1/*` backend for both the primary Next.js web workspace and a future Flutter Android application.
+Surgeventa is a self-controlled, zero-spending unified social media publishing workspace backed by Neon PostgreSQL and designed with a shared `/api/auth/*` + `/api/v1/*` backend for both the Next.js web workspace and a future Flutter Android application (Android architecture documented only; not yet implemented).
 
-This cycle completed:
-1. Global brand correction from the old spelling to **Surgeventa** (`surgeventa`), verified with a case-insensitive repository search (`0` matches) and pushed as its own checkpoint (`aeda0fd`).
-2. Cross-device architecture documentation for the planned Flutter Android app in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/ROADMAP.md](docs/ROADMAP.md).
-3. Full **Milestone 2 — Authentication & User Settings** using Better Auth (`1.7.28`) with Drizzle ORM on Neon PostgreSQL, additive SQL migrations (`9/9` tables live), polished login/register/settings UI, server-enforced protected workspace & API routes, and complete Vitest + Playwright E2E verification.
-
----
-
-## 2. Current Technical Stack
-
-- **Repository Path:** `D:\Projects\surgeventa`
-- **GitHub Remote:** `https://github.com/jeiso-n/surgeventa.git` (branch `main`)
-- **Runtime:** Node.js `v26.13.0`, npm `11.20.0`, Git `2.56.0.windows.4`, Neon CLI `9.10.0`
-- **Framework:** Next.js `16.4.6` (App Router, Cache Components, Partial Prefetching, `src/proxy.ts`) + React `19.3.0` + TypeScript `5.x` (strict)
-- **Styling:** Tailwind CSS `4.3.3` + semantic light/dark design tokens (`Plus Jakarta Sans` + `JetBrains Mono`) + `lucide-react` icons
-- **Database:** Neon Lakebase Postgres (`PostgreSQL 18.7`, Free Tier — `$0/month`) via Drizzle ORM `0.45.4` + `pg` (`node-postgres`, pooled runtime + direct unpooled migrations)
-- **Authentication:** Better Auth `1.7.28` (`drizzleAdapter` for PostgreSQL, `emailAndPassword` with scrypt hashing, database-backed revocable sessions, `nextCookies` + `bearer` plugin for cross-device clients)
-- **Testing:** Vitest `5.1.2` (unit + Neon integration) & Playwright (`@playwright/test` Chromium E2E)
+Milestone 3 implemented:
+1. A pluggable `StorageProvider` interface and secure `LocalFilesystemStorageProvider` storing magic-byte-validated media outside `public/` with randomized UUID keys, path-traversal guards, image dimension extraction, configurable size limits, Neon PostgreSQL metadata storage, and safe deletion blocking when attached to drafts.
+2. A Unified Content Composer (`/composer`) with multi-platform target selection (all 9 platforms, without faking connected OAuth accounts), shared caption + per-platform caption overrides, media attachment management from the library, live character counters, real-time blocking error & warning validation against `TARGET_PLATFORMS`, platform-specific previews, and full Neon PostgreSQL draft persistence (create, edit, restore, delete).
+3. Activated `Composer` and `Media Library` navigation items, updated Dashboard live draft/media counts, and full Vitest + Playwright Chromium E2E test coverage.
 
 ---
 
-## 3. Neon Database Status
+## 2. Features Implemented (Milestone 3)
 
-- **Connection Status:** Connected & verified live (`PostgreSQL 18.7`, pooled `DATABASE_URL` at runtime, direct `DATABASE_URL_UNPOOLED` for migrations; `.env.local` strictly gitignored).
-- **Migrations Applied (100% Additive — Zero Destructive Changes):**
-  1. `drizzle/0000_illegal_texas_twister.sql` — 6 core tables (`users`, `social_accounts`, `media_assets`, `posts`, `post_targets`, `post_media_attachments`).
-  2. `drizzle/0001_flowery_starbolt.sql` — Reviewed before applying; added 3 Better Auth tables (`auth_sessions`, `auth_accounts`, `auth_verifications`) and 3 additive columns on `users` (`email_verified`, `image`, `default_publishing_preferences`). All 6 existing tables and constraints preserved intact.
-- **Total Verified Tables Live on Neon:** `9/9`.
+### Media Library & Storage
+- [src/domain/media.ts](src/domain/media.ts) — Magic-byte signature detection (`image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/quicktime`, `video/webm`), pure binary image dimension extraction (PNG, GIF, JPEG, WebP), filename sanitization, and size formatting.
+- [src/server/storage/provider.ts](src/server/storage/provider.ts), [local-storage.ts](src/server/storage/local-storage.ts), [index.ts](src/server/storage/index.ts) — Pluggable `StorageProvider` interface, randomized UUID key generator (`users/<userId>/<uuid>.<ext>`), and path-traversal-hardened `LocalFilesystemStorageProvider` writing to gitignored `./storage/local`.
+- [src/server/services/media-service.ts](src/server/services/media-service.ts) — User-scoped upload validation (magic bytes + `MAX_MEDIA_UPLOAD_MB` -> HTTP `413`), dimension extraction, storage rollback on DB failure, listing with `attachedDraftCount`, private binary retrieval, and `409 Conflict` refusal when deleting media attached to drafts.
+- Versioned APIs: [src/app/api/v1/media/route.ts](src/app/api/v1/media/route.ts), [src/app/api/v1/media/[id]/route.ts](src/app/api/v1/media/%5Bid%5D/route.ts), [src/app/api/v1/media/[id]/file/route.ts](src/app/api/v1/media/%5Bid%5D/file/route.ts).
+- UI: [src/app/media/page.tsx](src/app/media/page.tsx) & [src/components/media/media-library-workspace.tsx](src/components/media/media-library-workspace.tsx) — XHR upload progress bar, alt text, private authenticated image/video previews, metadata badges, empty/error states, and safe delete controls.
 
----
+### Unified Content Composer & Validation
+- [src/domain/composer.ts](src/domain/composer.ts) — Zod schemas (`saveDraftSchema`) and shared validation engine (`validateDraftForPlatforms`) enforcing character limits, media-required platforms, unsupported media types/combinations, and zero-spend assisted/account-type warnings.
+- [src/server/services/draft-service.ts](src/server/services/draft-service.ts) — Strictly `userId`-scoped draft CRUD, cross-user media ownership verification, transactional updates across `posts`, `post_platform_drafts`, and `post_media_attachments`, and hydrated server validation summaries.
+- Versioned APIs: [src/app/api/v1/drafts/route.ts](src/app/api/v1/drafts/route.ts) & [src/app/api/v1/drafts/[id]/route.ts](src/app/api/v1/drafts/%5Bid%5D/route.ts).
+- UI: [src/app/composer/page.tsx](src/app/composer/page.tsx) & [src/components/composer/composer-workspace.tsx](src/components/composer/composer-workspace.tsx) — Multi-platform selector, shared caption, per-platform caption overrides with live character counters, media library attachment picker, live blocking/warning validation cards, platform-specific previews, and saved drafts list with open/restore/delete.
 
-## 4. Authentication & Settings Implementation Status
-
-### Authentication (Complete)
-- [src/server/auth/index.ts](src/server/auth/index.ts) — Better Auth configured on Drizzle + Neon PostgreSQL (`uuid` IDs, scrypt password hashing, 7-day DB sessions with immediate revocation via `cookieCache.enabled: false`, `HttpOnly` / `SameSite=Lax` cookies, `Secure` cookies on HTTPS deployments, `bearer()` plugin for future Android API auth).
-- [src/server/auth/session.ts](src/server/auth/session.ts) — Server-side session verification (`getServerAuthContext`), Server Component guard (`requireServerSession` distinguishing `auth_required` vs `session_expired`), and REST API guard (`requireApiSession` returning HTTP `401`).
-- [src/proxy.ts](src/proxy.ts) — Next.js 16 optimistic session-cookie redirect for `/` and `/settings`, backed by authoritative server DB verification on every protected page and API route.
-- [src/app/api/auth/[...all]/route.ts](src/app/api/auth/[...all]/route.ts) — Better Auth catch-all handler.
-- [src/app/login/page.tsx](src/app/login/page.tsx), [src/components/auth/login-form.tsx](src/components/auth/login-form.tsx), [src/app/register/page.tsx](src/app/register/page.tsx), [src/components/auth/register-form.tsx](src/components/auth/register-form.tsx), [src/components/workspace/sign-out-button.tsx](src/components/workspace/sign-out-button.tsx) — Cohesive Surgeventa auth UI with loading states, validation feedback, session-expired notices, and full navigation across auth transitions to flush React 19 `<Activity>` hidden DOM trees.
-
-### User Settings & Cross-Device REST API (Complete)
-- [src/domain/settings.ts](src/domain/settings.ts) — IANA timezone validation/formatting (`UTC` default fallback for scheduled posts), publishing preferences schema, and auth/settings Zod validators.
-- [src/server/services/user-settings.ts](src/server/services/user-settings.ts) — Strictly `userId`-scoped profile, workspace summary, session listing/revocation, and current-password-verified email change services.
-- Versioned JSON API endpoints (shared by web and future Flutter Android app):
-  - `GET /api/v1/me` ([route.ts](src/app/api/v1/me/route.ts))
-  - `GET / PATCH /api/v1/settings` ([route.ts](src/app/api/v1/settings/route.ts))
-  - `POST /api/v1/settings/email` ([route.ts](src/app/api/v1/settings/email/route.ts))
-  - `POST /api/v1/settings/password` ([route.ts](src/app/api/v1/settings/password/route.ts))
-  - `GET / DELETE /api/v1/settings/sessions` ([route.ts](src/app/api/v1/settings/sessions/route.ts))
-- [src/app/settings/page.tsx](src/app/settings/page.tsx) & [src/components/settings/settings-workspace.tsx](src/components/settings/settings-workspace.tsx) — Profile, timezone selector with live formatted preview, default publishing preferences, password-confirmed email change, password change, and active session revocation controls.
+### Dashboard, Navigation & Reliability
+- Activated `/composer` and `/media` in [src/components/workspace/app-shell.tsx](src/components/workspace/app-shell.tsx) and protected both routes in [src/proxy.ts](src/proxy.ts) plus server-side `requireServerSession`.
+- Updated [src/app/page.tsx](src/app/page.tsx) with live draft & media asset counts and quick workspace links, and updated [src/components/workspace/readiness-strip.tsx](src/components/workspace/readiness-strip.tsx) to report `10/10` tables.
+- Optimized [src/server/db/index.ts](src/server/db/index.ts) (`ipv4first` DNS order + `keepAlive: true`) and [src/server/services/user-settings.ts](src/server/services/user-settings.ts) (single-roundtrip `getUserWorkspaceSummary`) for reliable Neon Free Tier pooling.
 
 ---
 
-## 5. Tests & Verification Performed
+## 3. Database Migrations & Status
+
+- **Additive Migration Generated, Reviewed & Applied:** `drizzle/0002_volatile_cargill.sql`
+  - Added `post_platform_drafts` (`id`, `post_id` FK -> `posts.id ON DELETE cascade`, `platform`, `caption_override`, `created_at`, `updated_at`, unique index `(post_id, platform)`, index `post_id`).
+  - Zero destructive operations; all 9 existing tables and constraints preserved intact.
+- **Neon PostgreSQL Live Status:** `10/10` tables live and verified (`PostgreSQL 18.7`, migrations `0000`, `0001`, `0002` applied).
+
+---
+
+## 4. Exact Tests Executed & Actual Outcomes
 
 | Check | Command | Actual Outcome |
 | --- | --- | --- |
-| Brand Check | Case-insensitive `git grep` for previous spelling | **PASS** — `0` matches across all tracked files |
-| Additive SQL Migration | `npm run db:generate` + manual SQL review + `npm run db:migrate` | **PASS** — `drizzle/0001_flowery_starbolt.sql` applied cleanly (`9/9` tables live on Neon) |
+| Additive Migration | `npm run db:generate` + SQL review + `npm run db:migrate` | **PASS** — `drizzle/0002_volatile_cargill.sql` applied cleanly (`10/10` tables live) |
 | TypeScript Strict Check | `npm run typecheck` | **PASS** (exit 0) |
 | ESLint | `npm run lint` | **PASS** (exit 0, 0 errors, 0 warnings) |
-| Vitest Unit & Neon Integration | `npm run test` | **PASS** — 5 test files, **21/21 tests passed** (crypto, platforms, env, timezone/settings validation, Better Auth registration/login/invalid credentials/Bearer session validation/settings & timezone persistence/email change/cross-user isolation/session revocation) |
-| Production Build | `npm run build` | **PASS** — Next.js `16.4.6` Turbopack compiled all 12 routes + `Proxy` cleanly |
-| Playwright Chromium E2E | `npm run test:e2e` | **PASS** — **3/3 Chromium tests passed** against production `next start`: unauthenticated redirects & `401` API guards, User A register -> settings/timezone persistence across reload -> email change -> logout -> invalid & valid login, and User A vs User B browser/API isolation |
+| Vitest Unit & Neon Integration | `npm run test` | **PASS** — **8/8 files, 34/34 tests passed** (includes `media-storage.test.ts`, `composer-validation.test.ts`, `media-drafts-integration.test.ts`, plus all M1 & M2 suites) |
+| Production Build | `npm run build` | **PASS** — Next.js `16.4.6` Turbopack compiled all 19 routes + `Proxy` cleanly |
+| Playwright Chromium E2E | `npm run test:e2e` | **PASS** — **5/5 Chromium tests passed** (`e2e/auth-settings.spec.ts` 3/3 + `e2e/composer-media.spec.ts` 2/2) against production `next start` + Neon PostgreSQL |
 
 ---
 
-## 6. Outstanding Issues & Notes
+## 5. Known Limitations
 
-1. **Email Verification Delivery (Zero-Spend):** Changing an email verifies the user's current password and updates the address cleanly, marking `emailVerified: false` transparently until a free email delivery transport is configured.
-2. **`pg` SSL Mode Notice:** `pg` logs a non-blocking future-version warning suggesting `sslmode=verify-full` ahead of `pg` v9. Non-blocking; tracked for future connection-string standardization.
-3. **Android Application:** Architecture and `/api/v1/*` + Bearer auth contract are documented and server-ready; Flutter Android client implementation is intentionally deferred until web publishing milestones mature (Milestone 8).
-
----
-
-## 7. Git Status & GitHub Verification
-
-- **Branch:** `main` tracking `origin/main` (`https://github.com/jeiso-n/surgeventa.git`)
-- **Verified Prior Commits on `origin/main`:**
-  - `a828708` — Milestone 1 foundation
-  - `022b53d` — Milestone 1 report & remote push record
-  - `a89cfb9` — Neon PostgreSQL health checks & initial Drizzle migrations
-  - `aeda0fd` — Global brand correction to `Surgeventa` (`chore(brand): correct product branding to Surgeventa across repository`)
-- **Milestone 2 Commit:** Committed and pushed immediately to `origin/main` (exact hash verified in handover response; `.env.local` strictly excluded via `.gitignore`).
+1. **Local Filesystem Storage Deployment Constraint:** `LocalFilesystemStorageProvider` (`./storage/local`) works for local development and persistent-disk self-hosting, but is **not suitable for ephemeral serverless deployments** (e.g., Vercel Serverless Functions) where container storage resets. Swapping in a durable cloud `StorageProvider` is required before ephemeral serverless deployment or live Meta container publishing.
+2. **Video Duration Probing:** Image pixel dimensions (`widthPx`, `heightPx`) are extracted natively in pure TypeScript for PNG, GIF, JPEG, and WebP; video duration extraction (`durationSeconds`) remains `null` until an optional lightweight media probe or client metadata pass is added without introducing heavy native binaries.
+3. **No Publishing or Scheduling Yet:** By design, Milestone 3 covers composition, validation, media management, and draft persistence only. OAuth social account connections arrive in Milestone 4, and publishing/scheduling arrive in Milestone 5.
 
 ---
 
-## 8. Next Milestone
+## 6. Git Branch & Working-Tree Status
 
-**Milestone 3 — Unified Content Composer, Media Library & Validation:**
-- Pluggable `StorageProvider` (local zero-spend filesystem adapter with magic-byte MIME & size validation).
-- Media Library management UI and `/api/v1/media` APIs.
-- Unified post composer with multi-destination selection, per-platform caption overrides, live character & media constraint validation, platform previews, and draft persistence scoped to the authenticated user.
+- **Branch:** `main` tracking `origin/main` (`https://github.com/jeiso-n/surgeventa.git`), HEAD at `e711f3a`
+- **Working Tree:** Contains verified Milestone 3 changes (**uncommitted and unpushed**, awaiting independent review and explicit approval per Milestone 3 Git rules).
+- **Secrets / Media Hygiene:** `.env.local` and `./storage/local/` remain strictly gitignored.
+
+---
+
+## 7. Next Milestone
+
+**Milestone 4 — Social Accounts & First Verified Direct Integrations:**
+- OAuth 2.0 state/PKCE framework and encrypted token lifecycle (`AES-256-GCM`) with expiry/revocation handling.
+- Social Accounts management UI (`/accounts`) and `/api/v1/accounts*` APIs.
+- First verified free-tier direct adapters (**LinkedIn** & **YouTube**, followed by **Threads**), plus honest **Assisted Publishing** handoff workflows for **X** and **Reddit**.
