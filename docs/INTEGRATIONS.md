@@ -4,6 +4,15 @@ This document records verified official developer API requirements, OAuth constr
 
 **Policy:** Surgeventa uses official APIs only. Where a platform has discontinued free automated publishing or closed open self-serve API registration, Surgeventa implements an honest **Assisted Publishing** workflow (validated caption + media preparation + deep-link handoff) rather than breaking the zero-spend rule or scraping private APIs.
 
+**OAuth Security Foundation Status (Milestone 4):** The reusable server-side OAuth 2.0 + PKCE (`S256`), atomic single-use state (`oauth_authorization_states`), redirect URI allowlisting, AES-256-GCM token storage (`social_accounts`), ownership enforcement, redaction, and disconnect/revocation framework is **implemented and verified with `MockOAuthProvider`**. No real social platform adapter is registered yet — each provider adapter below requires its own separate review and explicit registration in `src/server/oauth/provider-registry.ts` before live account connections are enabled.
+
+### Provider Registration Process (For Future Real Adapters)
+1. Verify current official developer docs, OAuth scopes, PKCE requirements, and free-tier rules.
+2. Implement `OAuthProviderAdapter` under `src/server/oauth/providers/<platform>.ts` (authorization URL, token exchange, optional token revocation).
+3. Register the adapter explicitly in `createDefaultOAuthRegistry()` (`src/server/oauth/provider-registry.ts`) after security review.
+4. Supply the provider's server-only client ID & secret in `.env.local` / hosting environment variables (never in tracked source code).
+5. Verify callback URI registration matches `${NEXT_PUBLIC_APP_URL}/api/v1/oauth/<platform>/callback` (HTTPS in production).
+
 ---
 
 ## Summary Matrix

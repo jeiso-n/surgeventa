@@ -77,3 +77,15 @@ export function decryptToken(payload: string, hexKey: string): string {
   const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
   return decrypted.toString("utf8");
 }
+
+/**
+ * Reads and validates TOKEN_ENCRYPTION_KEY from server environment variables.
+ * Fails closed if the key is missing, placeholder, or malformed — never falls back to plaintext.
+ */
+export function requireServerEncryptionKey(
+  source: Record<string, string | undefined> = process.env,
+): string {
+  const raw = source.TOKEN_ENCRYPTION_KEY ?? "";
+  parseEncryptionKey(raw);
+  return raw.trim();
+}

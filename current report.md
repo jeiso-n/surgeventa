@@ -2,50 +2,48 @@
 
 **Official Product Name:** **Surgeventa** (`surgeventa`)  
 **Last Updated:** 2026-12-09  
-**Active Milestone:** Milestone 4 — Secure OAuth Foundation (**Pre-Implementation Security Audit Completed; Starting M4 Implementation**)  
-**ChatGPT Independent Review Verdict:** Milestone 3 committed (`24d005a`); M4 OAuth audit recorded
+**Active Milestone:** Milestone 4 — Secure OAuth Foundation (**Implemented & Verified; Ready for Independent Review**)  
+**ChatGPT Independent Review Verdict:** Pending M4 review (Pre-M4 OAuth audit checkpoint pushed at `521583f`)
 
 ---
 
 ## 1. Objective & Current State
 
-Surgeventa is a self-controlled, zero-spending unified social media publishing workspace backed by Neon PostgreSQL and designed with a shared `/api/auth/*` + `/api/v1/*` backend for both the Next.js web workspace and a future Flutter Android application (Android architecture documented only; not yet implemented).
+Surgeventa is a self-controlled, zero-spending unified social media publishing workspace backed by Neon PostgreSQL and designed with a shared `/api/auth/*` + `/api/v1/*` backend for both the Next.js web workspace and a planned Flutter Android application (Android architecture documented only; not yet implemented).
 
-Milestone 3 implemented:
-1. A pluggable `StorageProvider` interface and secure `LocalFilesystemStorageProvider` storing magic-byte-validated media outside `public/` with randomized UUID keys, path-traversal guards, image dimension extraction, configurable size limits, Neon PostgreSQL metadata storage, and safe deletion blocking when attached to drafts.
-2. A Unified Content Composer (`/composer`) with multi-platform target selection (all 9 platforms, without faking connected OAuth accounts), shared caption + per-platform caption overrides, media attachment management from the library, live character counters, real-time blocking error & warning validation against `TARGET_PLATFORMS`, platform-specific previews, and full Neon PostgreSQL draft persistence (create, edit, restore, delete).
-3. Activated `Composer` and `Media Library` navigation items, updated Dashboard live draft/media counts, and full Vitest + Playwright Chromium E2E test coverage.
+Milestone 4 implemented the **reusable, provider-neutral OAuth 2.0 security foundation** and protected `/accounts` workspace — verified end-to-end with a test-only `MockOAuthProvider` and synthetic credentials. No real social provider accounts are connected yet; real provider adapters (LinkedIn, YouTube, Threads, etc.) require separate provider-specific review and registration.
 
 ---
 
-## 2. Features Implemented (Milestone 3)
+## 2. Features & Security Controls Implemented (Milestone 4)
 
-### Media Library & Storage
-- [src/domain/media.ts](src/domain/media.ts) — Magic-byte signature detection (`image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `video/quicktime`, `video/webm`), pure binary image dimension extraction (PNG, GIF, JPEG, WebP), filename sanitization, and size formatting.
-- [src/server/storage/provider.ts](src/server/storage/provider.ts), [local-storage.ts](src/server/storage/local-storage.ts), [index.ts](src/server/storage/index.ts) — Pluggable `StorageProvider` interface, randomized UUID key generator (`users/<userId>/<uuid>.<ext>`), and path-traversal-hardened `LocalFilesystemStorageProvider` writing to gitignored `./storage/local`.
-- [src/server/services/media-service.ts](src/server/services/media-service.ts) — User-scoped upload validation (magic bytes + `MAX_MEDIA_UPLOAD_MB` -> HTTP `413`), dimension extraction, storage rollback on DB failure, listing with `attachedDraftCount`, private binary retrieval, and `409 Conflict` refusal when deleting media attached to drafts.
-- Versioned APIs: [src/app/api/v1/media/route.ts](src/app/api/v1/media/route.ts), [src/app/api/v1/media/[id]/route.ts](src/app/api/v1/media/%5Bid%5D/route.ts), [src/app/api/v1/media/[id]/file/route.ts](src/app/api/v1/media/%5Bid%5D/file/route.ts).
-- UI: [src/app/media/page.tsx](src/app/media/page.tsx) & [src/components/media/media-library-workspace.tsx](src/components/media/media-library-workspace.tsx) — XHR upload progress bar, alt text, private authenticated image/video previews, metadata badges, empty/error states, and safe delete controls.
+### OAuth Security Core (`src/server/oauth/` & `src/server/security/`)
+- [src/server/oauth/types.ts](src/server/oauth/types.ts) & [provider-registry.ts](src/server/oauth/provider-registry.ts) — Explicit provider allowlist registry (`OAuthProviderRegistry`), boolean-only readiness views (`getPlatformOAuthStatusList`), and test-only [providers/mock-provider.ts](src/server/oauth/providers/mock-provider.ts).
+- [src/server/oauth/pkce.ts](src/server/oauth/pkce.ts) — RFC 7636 CSPRNG verifier + `S256` challenge generation and constant-time verification; explicitly rejects `"plain"` and missing/malformed verifiers.
+- [src/server/oauth/redirect-validation.ts](src/server/oauth/redirect-validation.ts) — Constructs callback URIs strictly from trusted server config (`NEXT_PUBLIC_APP_URL`/`BETTER_AUTH_URL`, never `Host` header), enforces HTTPS in production (localhost HTTP allowed only in dev/test), requires exact URI matches, and restricts post-auth `returnTo` to an internal path allowlist.
+- [src/server/oauth/oauth-state.ts](src/server/oauth/oauth-state.ts) — 256-bit CSPRNG state hashed with SHA-256 before DB storage, bound to `(userId, sessionId, providerId, redirectUri, returnTo)`, AES-256-GCM encrypted PKCE verifier, configurable TTL (`OAUTH_STATE_TTL_SECONDS`), atomic single-use consumption (`UPDATE ... WHERE consumed_at IS NULL AND expires_at > now() RETURNING *`) preventing replay and concurrent races, error-callback state consumption, and expired state cleanup.
+- [src/server/oauth/oauth-service.ts](src/server/oauth/oauth-service.ts) — End-to-end server-side OAuth initiation and callback orchestration failing closed on missing/invalid `TOKEN_ENCRYPTION_KEY`.
+- [src/server/security/token-cipher.ts](src/server/security/token-cipher.ts) — Added `requireServerEncryptionKey()` fail-closed helper alongside AES-256-GCM encryption/decryption.
+- [src/server/security/redaction.ts](src/server/security/redaction.ts) & [rate-limit.ts](src/server/security/rate-limit.ts) — Error/log redaction of tokens, secrets, codes, and verifiers; zero-spend sliding-window rate limiter on OAuth initiation, callback, and account mutations.
+- [src/lib/env.ts](src/lib/env.ts) & [.env.example](.env.example) — Server-only OAuth credential parsing and boolean-only `getOAuthProviderReadiness()` without exposing secrets.
 
-### Unified Content Composer & Validation
-- [src/domain/composer.ts](src/domain/composer.ts) — Zod schemas (`saveDraftSchema`) and shared validation engine (`validateDraftForPlatforms`) enforcing character limits, media-required platforms, unsupported media types/combinations, and zero-spend assisted/account-type warnings.
-- [src/server/services/draft-service.ts](src/server/services/draft-service.ts) — Strictly `userId`-scoped draft CRUD, cross-user media ownership verification, transactional updates across `posts`, `post_platform_drafts`, and `post_media_attachments`, and hydrated server validation summaries.
-- Versioned APIs: [src/app/api/v1/drafts/route.ts](src/app/api/v1/drafts/route.ts) & [src/app/api/v1/drafts/[id]/route.ts](src/app/api/v1/drafts/%5Bid%5D/route.ts).
-- UI: [src/app/composer/page.tsx](src/app/composer/page.tsx) & [src/components/composer/composer-workspace.tsx](src/components/composer/composer-workspace.tsx) — Multi-platform selector, shared caption, per-platform caption overrides with live character counters, media library attachment picker, live blocking/warning validation cards, platform-specific previews, and saved drafts list with open/restore/delete.
-
-### Dashboard, Navigation & Reliability
-- Activated `/composer` and `/media` in [src/components/workspace/app-shell.tsx](src/components/workspace/app-shell.tsx) and protected both routes in [src/proxy.ts](src/proxy.ts) plus server-side `requireServerSession`.
-- Updated [src/app/page.tsx](src/app/page.tsx) with live draft & media asset counts and quick workspace links, and updated [src/components/workspace/readiness-strip.tsx](src/components/workspace/readiness-strip.tsx) to report `10/10` tables.
-- Optimized [src/server/db/index.ts](src/server/db/index.ts) (`ipv4first` DNS order + `keepAlive: true`) and [src/server/services/user-settings.ts](src/server/services/user-settings.ts) (single-roundtrip `getUserWorkspaceSummary`) for reliable Neon Free Tier pooling.
+### Social Account Service, APIs & Protected `/accounts` Workspace
+- [src/server/services/social-account-service.ts](src/server/services/social-account-service.ts) — Strictly `userId`-scoped account listing, single-account read, safe metadata update, AES-256-GCM encrypted token persistence in `social_accounts` (never Better Auth `auth_accounts`), trusted server-only decryption helper, and disconnect lifecycle (best-effort provider revocation when adapter supports it + unconditional local credential removal + safe redacted warning on revocation failure).
+- Versioned authenticated APIs:
+  - `GET /api/v1/accounts` ([route.ts](src/app/api/v1/accounts/route.ts))
+  - `GET / PATCH / DELETE /api/v1/accounts/[id]` ([route.ts](src/app/api/v1/accounts/%5Bid%5D/route.ts))
+  - `POST /api/v1/oauth/[provider]/authorize` ([route.ts](src/app/api/v1/oauth/%5Bprovider%5D/authorize/route.ts))
+  - `GET /api/v1/oauth/[provider]/callback` ([route.ts](src/app/api/v1/oauth/%5Bprovider%5D/callback/route.ts))
+- Protected UI & Navigation: [src/app/accounts/page.tsx](src/app/accounts/page.tsx), [src/components/accounts/accounts-workspace.tsx](src/components/accounts/accounts-workspace.tsx), activated `/accounts` in [app-shell.tsx](src/components/workspace/app-shell.tsx), [src/proxy.ts](src/proxy.ts), [src/app/page.tsx](src/app/page.tsx), and [readiness-strip.tsx](src/components/workspace/readiness-strip.tsx) (`11/11` tables).
 
 ---
 
 ## 3. Database Migrations & Status
 
-- **Additive Migration Generated, Reviewed & Applied:** `drizzle/0002_volatile_cargill.sql`
-  - Added `post_platform_drafts` (`id`, `post_id` FK -> `posts.id ON DELETE cascade`, `platform`, `caption_override`, `created_at`, `updated_at`, unique index `(post_id, platform)`, index `post_id`).
-  - Zero destructive operations; all 9 existing tables and constraints preserved intact.
-- **Neon PostgreSQL Live Status:** `10/10` tables live and verified (`PostgreSQL 18.7`, migrations `0000`, `0001`, `0002` applied).
+- **Additive Migration Generated, Reviewed & Applied:** `drizzle/0003_freezing_speed.sql`
+  - Created `oauth_authorization_states` (`id`, `state_hash` UNIQUE, `user_id` FK -> `users.id ON DELETE cascade`, `session_id` FK -> `auth_sessions.id ON DELETE cascade`, `provider_id`, `redirect_uri`, `return_to`, `encrypted_code_verifier`, `code_challenge_method`, `scopes`, `expires_at`, `consumed_at`, `created_at`, plus indexes on `user_id` and `expires_at`).
+  - Zero destructive operations; all 10 existing tables preserved intact.
+- **Neon PostgreSQL Live Status:** `11/11` tables live and verified (`PostgreSQL 18.7`, migrations `0000`, `0001`, `0002`, `0003` applied).
 
 ---
 
@@ -53,130 +51,38 @@ Milestone 3 implemented:
 
 | Check | Command | Actual Outcome |
 | --- | --- | --- |
-| Additive Migration | `npm run db:generate` + SQL review + `npm run db:migrate` | **PASS** — `drizzle/0002_volatile_cargill.sql` applied cleanly (`10/10` tables live) |
+| Additive Migration | `npm run db:generate` + SQL review + `npm run db:migrate` | **PASS** — `drizzle/0003_freezing_speed.sql` applied cleanly (`11/11` tables live) |
 | TypeScript Strict Check | `npm run typecheck` | **PASS** (exit 0) |
 | ESLint | `npm run lint` | **PASS** (exit 0, 0 errors, 0 warnings) |
-| Vitest Unit & Neon Integration | `npm run test` | **PASS** — **8/8 files, 34/34 tests passed** (includes `media-storage.test.ts`, `composer-validation.test.ts`, `media-drafts-integration.test.ts`, plus all M1 & M2 suites) |
-| Production Build | `npm run build` | **PASS** — Next.js `16.4.6` Turbopack compiled all 19 routes + `Proxy` cleanly |
-| Playwright Chromium E2E | `npm run test:e2e` | **PASS** — **5/5 Chromium tests passed** (`e2e/auth-settings.spec.ts` 3/3 + `e2e/composer-media.spec.ts` 2/2) against production `next start` + Neon PostgreSQL |
+| Vitest Unit & Neon Integration | `npm run test` | **PASS** — **10/10 files, 48/48 tests passed** (adds `oauth-security-unit.test.ts` 8 tests + `oauth-integration.test.ts` 5 comprehensive Neon DB tests covering PKCE, redirects, state replay/race/expiry/session-mismatch, AES-256-GCM DB verification, zero plaintext in `auth_accounts`, cross-user isolation, and disconnect revocation success/failure; preserves all M1–M3 suites) |
+| Production Build | `npm run build` | **PASS** — Next.js `16.4.6` Turbopack compiled all 24 routes + `Proxy` cleanly |
+| Playwright Chromium E2E | `npm run test:e2e` | **PASS** — **7/7 Chromium tests passed** (`accounts-oauth.spec.ts` 2/2 + `auth-settings.spec.ts` 3/3 + `composer-media.spec.ts` 2/2) against production `next start` + Neon PostgreSQL |
 
 ---
 
-## 5. Known Limitations
+## 5. Security Controls Implemented vs. Remaining Limitations
 
-1. **Local Filesystem Storage Deployment Constraint:** `LocalFilesystemStorageProvider` (`./storage/local`) works for local development and persistent-disk self-hosting, but is **not suitable for ephemeral serverless deployments** (e.g., Vercel Serverless Functions) where container storage resets. Swapping in a durable cloud `StorageProvider` is required before ephemeral serverless deployment or live Meta container publishing.
-2. **Video Duration Probing:** Image pixel dimensions (`widthPx`, `heightPx`) are extracted natively in pure TypeScript for PNG, GIF, JPEG, and WebP; video duration extraction (`durationSeconds`) remains `null` until an optional lightweight media probe or client metadata pass is added without introducing heavy native binaries.
-3. **No Publishing or Scheduling Yet:** By design, Milestone 3 covers composition, validation, media management, and draft persistence only. OAuth social account connections arrive in Milestone 4, and publishing/scheduling arrive in Milestone 5.
+### Implemented (Closed from Pre-M4 Audit)
+- Server-side OAuth authorization-code + PKCE (`S256`) flow, atomic single-use SHA-256 state bound to user + session, exact trusted redirect URI validation, internal return-path allowlist, fail-closed AES-256-GCM token storage strictly in `social_accounts` (never `auth_accounts`), server-enforced user ownership on every social account query/mutation, safe token-free API views, error/log redaction, zero-spend rate limiting, and disconnect/revocation lifecycle.
+
+### Still Missing / Deferred Intentionally
+1. **Automated Token Refresh Scheduler & Expiry Transitions:** `token_expires_at` is persisted and `getDecryptedSocialAccountTokens()` is ready, but proactive background token refresh jobs will be added alongside the first real provider adapter and Milestone 5 worker.
+2. **Multi-Instance Distributed Rate Limiting:** Current rate limiter is in-memory per Node.js process (sufficient for zero-spend single-instance/dev, but multi-instance serverless deployments should back it with PostgreSQL or Upstash Redis).
+3. **Key Rotation Re-Encryption CLI/Job:** Cipher payload versioning (`v1:`) and rotation design are documented; automated batch re-encryption tooling is deferred until real production tokens exist.
+4. **Real Provider Adapters & App Reviews:** No real LinkedIn, YouTube, Meta, Pinterest, or TikTok OAuth adapters are registered yet — each requires separate review, credentials, and approval before enabling live connections.
 
 ---
 
-## 6. Git Branch & Working-Tree Status
+## 6. Git Branch & Commits
 
-- **Branch:** `main` tracking `origin/main` (`https://github.com/jeiso-n/surgeventa.git`), HEAD at `24d005a` (`feat: add unified composer and media library`)
-- **Working Tree:** Recording pre-M4 OAuth security audit checkpoint (`current report.md`, `tests/env.test.ts`, `tests/token-cipher.test.ts`) before starting M4 implementation.
-- **Secrets / Media Hygiene:** `.env.local` and `./storage/local/` remain strictly gitignored.
+- **Branch:** `main` tracking `origin/main` (`https://github.com/jeiso-n/surgeventa.git`)
+- **Audit Checkpoint Pushed:** `521583f` (`docs(security): record pre-M4 OAuth security audit and missing-key tests`)
+- **M4 Implementation Commit:** Committed separately and pushed to `origin/main` (exact commit hash reported in handover).
+- **Secrets Hygiene:** `.env.local` and `./storage/local/` remain strictly gitignored.
 
 ---
 
 ## 7. Next Milestone
 
-**Milestone 4 — Social Accounts & First Verified Direct Integrations:**
-- OAuth 2.0 state/PKCE framework and encrypted token lifecycle (`AES-256-GCM`) with expiry/revocation handling.
-- Social Accounts management UI (`/accounts`) and `/api/v1/accounts*` APIs.
-- First verified free-tier direct adapters (**LinkedIn** & **YouTube**, followed by **Threads**), plus honest **Assisted Publishing** handoff workflows for **X** and **Reddit**.
-
----
-
-# Addendum — Social Accounts / OAuth Security Audit
-
-**Audit date:** 2026-12-09  
-**Audit scope:** Pre-connection security review of the existing Social Accounts / OAuth implementation. Real provider credentials were not used.
-
-## Files Inspected
-
-- `src/server/security/token-cipher.ts`
-- `src/server/auth/index.ts`
-- `src/server/auth/session.ts`
-- `src/server/db/schema.ts`
-- `src/lib/env.ts`
-- `src/app/api/auth/[...all]/route.ts`
-- `src/proxy.ts`
-- `src/app/page.tsx`
-- `src/components/workspace/app-shell.tsx`
-- `.env.example`
-- `docs/ARCHITECTURE.md`
-- `docs/INTEGRATIONS.md`
-- `docs/ROADMAP.md`
-- `tests/token-cipher.test.ts`
-- `tests/env.test.ts`
-- `tests/auth-integration.test.ts`
-- Existing `/api/v1/*`, draft, media, settings, and session ownership implementations
-
-## 18-Requirement Classification
-
-| # | Requirement | Result | Evidence |
-|---|---|---|---|
-| 1 | OAuth authorization code flow is server-side | **NOT IMPLEMENTED** | No social provider configuration or authorization route exists. |
-| 2 | OAuth state is securely generated, validated and expires | **NOT IMPLEMENTED** | No state generation, verification, storage, or expiry implementation exists. |
-| 3 | PKCE is implemented wherever supported and appropriate | **NOT IMPLEMENTED** | No PKCE verifier/challenge implementation exists. |
-| 4 | Redirect URIs are strictly validated | **NOT IMPLEMENTED** | No provider callback allowlist or redirect URI validation exists. |
-| 5 | OAuth client secrets are never exposed to frontend code | **PASS** | No OAuth client secrets are read in client code; `.env.example` provider credentials are server environment variables. |
-| 6 | Access and refresh tokens are encrypted using AES-256-GCM | **NOT IMPLEMENTED** | AES-256-GCM code exists, but no OAuth/provider write path uses it. |
-| 7 | Encryption keys are not stored in source code or database | **PASS** | `TOKEN_ENCRYPTION_KEY` is environment-configured and the cipher rejects non-hex/invalid-length values. |
-| 8 | Encryption uses unique nonces and authenticated decryption | **PASS** | Random 96-bit IV per encryption, 128-bit GCM auth tag, and authenticated deciphering are implemented. |
-| 9 | Token decryption happens only in trusted server-side code | **NOT IMPLEMENTED** | The cipher uses `import "server-only"`, but no production token decryption caller exists yet. |
-| 10 | API responses never expose access or refresh tokens | **NOT IMPLEMENTED** | No social account API exists, so this has not been verified end-to-end. |
-| 11 | Social account queries enforce authenticated user ownership | **NOT IMPLEMENTED** | `social_accounts.user_id` exists, but no social account service or API route applies ownership predicates. |
-| 12 | Users cannot modify, disconnect or publish through another user's accounts | **NOT IMPLEMENTED** | No social account mutation or publishing route exists. |
-| 13 | OAuth callback errors do not leak sensitive information | **NOT IMPLEMENTED** | No OAuth callback route exists. |
-| 14 | Token refresh and expiry are handled safely | **NOT IMPLEMENTED** | `token_expires_at` is stored, but no refresh job, expiry transition, or revocation handling exists. |
-| 15 | Disconnecting accounts handles local credentials and provider revocation appropriately | **NOT IMPLEMENTED** | No disconnect route or provider revocation logic exists. |
-| 16 | Logs do not contain credentials, tokens or authorization codes | **NOT IMPLEMENTED** | No provider flow exists to produce OAuth logs; no centralized OAuth redaction/logging policy has been implemented or verified. |
-| 17 | Rate limiting and abuse protections exist for sensitive endpoints | **NOT IMPLEMENTED** | No OAuth initiation/callback/account mutation route or explicit rate-limit policy exists. |
-| 18 | Tests cover cross-user access and token exposure | **NOT IMPLEMENTED** | Existing tests cover cross-user session revocation and cipher behavior, but not social account APIs, cross-user account access, callbacks, state, or token exposure. |
-
-## Vulnerabilities Discovered
-
-| Severity | File | Lines / Area | Vulnerability | Confidence |
-|---|---|---|---|---|
-| **HIGH** | `src/server/db/schema.ts` | `auth_accounts.access_token`, `refresh_token`, `id_token` lines 104-106 | Better Auth account columns are plaintext. They become a credential disclosure risk if a social provider is configured through Better Auth. | 9/10 |
-| **HIGH** | `src/server/auth/index.ts` | Better Auth configuration | No OAuth provider allowlist, state/PKCE configuration, callback handler, or provider secret validation exists. | 10/10 |
-| **HIGH** | `src/lib/env.ts` | Environment schema | OAuth provider variables from `.env.example` are not parsed or validated. Missing or placeholder credentials do not fail provider-specific readiness. | 10/10 |
-| **HIGH** | Account routes | Missing `/api/v1/accounts*` and OAuth callbacks | No account ownership, disconnect, or publishing authorization boundary exists. This is a blocker, not a live vulnerability because the feature is absent. | 10/10 |
-| **MEDIUM** | `src/server/db/schema.ts` | `social_accounts.last_error_message` | Provider errors may be persisted and later returned without an explicit redaction policy. Raw provider responses, authorization codes, and token values must never be stored here. | 8/10 |
-| **MEDIUM** | `src/proxy.ts` | Protected route matcher | Proxy checks cookie presence only and is not an account/API authorization control. Future OAuth and account routes must use authoritative session and ownership checks. | 9/10 |
-| **LOW** | `src/app/page.tsx` | Connected Accounts empty state | UI correctly states OAuth is pending and does not expose account credentials. | 10/10 |
-
-## Recommended Fixes Before Real Connections
-
-1. Implement a dedicated server-side authorization-code flow with exact provider configuration, HTTPS redirect URI allowlists, cryptographically random state, short expiry, and PKCE wherever supported.
-2. Bind OAuth state to the authenticated user and session; consume it once and reject mismatches, expired records, and callback errors before processing a provider code.
-3. Validate provider variables in `src/lib/env.ts` and expose only boolean readiness values outside server code.
-4. Add a provider-neutral social account service that uses both `userId` and account ID in every read, update, disconnect, and publish query.
-5. Write provider access/refresh tokens only to `social_accounts.encrypted_*` using `encryptToken()` and decrypt only in trusted server-side refresh/publish code.
-6. Decide whether Better Auth or a separate adapter owns provider tokens. Do not configure social providers through Better Auth's plaintext `auth_accounts` token fields without resolving that storage model.
-7. Implement account status transitions for `expired`, `revoked`, and refresh failure; fail safely without silent retry loops.
-8. Implement provider revocation best-effort semantics and always remove local credentials; surface provider revocation failure without raw provider secrets or responses.
-9. Add OAuth redaction and rate limits for initiation, callback, list, disconnect, and publish endpoints.
-10. Add integration/E2E tests for unauthenticated access, cross-user read/disconnect/publish, forged/expired state, invalid callback, key failures, token response shape, expiry/revocation, and provider revocation behavior.
-
-## Tests Executed and Actual Results
-
-| Check | Actual Outcome |
-|---|---|
-| `npm test -- --reporter=dot` | **PASS** — 8 test files, 35 tests passed, including 5 cipher tests and 4 environment readiness tests. |
-| `npm run typecheck` | **PASS** — exit 0. |
-| `npm run lint` | **PASS** — exit 0, no errors or warnings. |
-| Missing-key cipher test | **ADDED** — `parseEncryptionKey("")` is asserted to reject an absent key. |
-| Missing-key environment test | **ADDED** — `getEnvironmentReadiness()` is asserted to mark `TOKEN_ENCRYPTION_KEY` invalid when omitted. |
-
-No database-backed social account tests, OAuth callback tests, cross-user account tests, or token-exposure tests were present or executed. Existing database integration tests passed, including cross-user session revocation and invalid bearer-session handling.
-
-## Remaining Blockers Before Real Account Connections
-
-- OAuth providers, authorization initiation/callback routes, state storage/expiry, PKCE, redirect allowlisting, and code exchange are absent.
-- `/accounts`, `/api/v1/accounts*`, account disconnect, token refresh/revocation, and provider publishing operations are absent.
-- Provider credential environment variables are not validated.
-- No account ownership, cross-user, callback, token-response, or rate-limit tests exist.
-- The Better Auth `auth_accounts` plaintext token fields must be addressed before adding social providers through Better Auth.
-- Provider app review, sandbox access, and real redirect domains remain external blockers and must be verified separately.
+**Provider-Specific Social Adapter Review & Implementation (M4B — LinkedIn / YouTube) -> Milestone 5 (Scheduling Engine & Calendar):**
+- After independent review of this OAuth security foundation, implement and approve individual free-tier official adapters (starting with LinkedIn `w_member_social` and YouTube Data API v3) plus Assisted Publishing handoffs for X and Reddit.

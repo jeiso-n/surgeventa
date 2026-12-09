@@ -261,3 +261,34 @@ export const postPlatformDrafts = pgTable(
     index("post_platform_drafts_post_id_idx").on(table.postId),
   ],
 );
+
+/**
+ * Single-use, session-bound OAuth authorization transactions.
+ * Stores only a SHA-256 hash of `state` and an AES-256-GCM encrypted PKCE verifier.
+ */
+export const oauthAuthorizationStates = pgTable(
+  "oauth_authorization_states",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    stateHash: text("state_hash").notNull().unique(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => authSessions.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    returnTo: text("return_to").notNull().default("/accounts"),
+    encryptedCodeVerifier: text("encrypted_code_verifier"),
+    codeChallengeMethod: text("code_challenge_method"),
+    scopes: jsonb("scopes").$type<string[]>().notNull().default([]),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("oauth_auth_states_user_id_idx").on(table.userId),
+    index("oauth_auth_states_expires_at_idx").on(table.expiresAt),
+  ],
+);

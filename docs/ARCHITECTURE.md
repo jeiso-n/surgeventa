@@ -77,10 +77,22 @@ Surgeventa is architected as a **cross-device platform** sharing a single author
 
 ## 4. Security Architecture
 
-- **Zero Client Secret Exposure:** All secrets (`DATABASE_URL`, `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, OAuth client secrets) stay strictly on the server, guarded by `import "server-only"`.
-- **OAuth Token Encryption at Rest:** Access and refresh tokens are encrypted before database writes using **AES-256-GCM** (`src/server/security/token-cipher.ts`) with random 96-bit IVs, 128-bit auth tags, and versioned payloads (`v1:<iv>:<tag>:<ciphertext>`) for future key rotation.
-- **OAuth State & PKCE *(Milestone 4)*:** Every OAuth initiation generates a cryptographically random `state` nonce (and PKCE `code_verifier` where supported) stored in an `HttpOnly`, `SameSite=Lax`, short-lived cookie/DB record and verified on callback to block CSRF/session fixation.
-- **Safe Logging:** Error handlers and health endpoints expose boolean readiness flags and safe error codes only — never raw tokens, headers, or connection strings.
+- **Public Source vs. Private Credentials:** Surgeventa's source code is open-source and public, so **no** OAuth client secrets, encryption keys, database credentials, or user tokens ever live in tracked files. All secrets are supplied strictly via server-side environment variables (`.env.local` locally, gitignored; `.env.example` holds placeholders only).
+- **Zero Client Secret Exposure:** All secrets (`DATABASE_URL`, `AUTH_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, OAuth client secrets) stay strictly on the server, guarded by `import "server-only"`. Provider readiness endpoints expose booleans only (`getOAuthProviderReadiness()`).
+- **OAuth Token Encryption at Rest & Key Rotation Strategy:**
+  - Social provider access and refresh tokens are encrypted server-side using **AES-256-GCM** (`src/server/security/token-cipher.ts`) with random 96-bit IVs, 128-bit auth tags, and versioned payloads (`v1:<iv>:<tag>:<ciphertext>`).
+  - Fails closed when `TOKEN_ENCRYPTION_KEY` is missing or malformed — never falls back to plaintext.
+  - Social OAuth tokens are stored exclusively in `social_accounts.encrypted_access_token` / `encrypted_refresh_token` and **never** in Better Auth's plaintext `auth_accounts` columns.
+  - **Future Key Rotation Strategy:** Versioned `v1:` prefixes allow introducing `v2:` with a secondary key (`TOKEN_ENCRYPTION_KEY_PREVIOUS`), decrypting `v1:` rows during a background re-encryption migration, re-writing them as `v2:`, and then retiring the old key cleanly.
+- **Server-Side OAuth 2.0, Atomic State & PKCE (`src/server/oauth/`):**
+  - **Explicit Provider Registry (`provider-registry.ts`):** Only explicitly registered `OAuthProviderAdapter` instances can initiate or complete OAuth flows. Real providers are registered only after provider-specific review and approval; `MockOAuthProvider` is test-only.
+  - **Atomic Single-Use State (`oauth-state.ts`):** Generates 256-bit CSPRNG state, stores only its SHA-256 hash (`oauth_authorization_states.state_hash`), binds it to `(userId, sessionId, providerId, redirectUri, returnTo)`, expires after `OAUTH_STATE_TTL_SECONDS` (default 10 min), and consumes it atomically (`UPDATE ... WHERE consumed_at IS NULL AND expires_at > now() RETURNING *`) to defeat replay and concurrent callback races. Provider error callbacks also consume and invalidate their state.
+  - **PKCE (`pkce.ts`):** RFC 7636 `S256` challenge/verifier; verifier is encrypted with AES-256-GCM in `oauth_authorization_states` and never exposed to browser JavaScript. Providers requiring PKCE fail closed if the verifier is missing.
+  - **Strict Redirect & Return Validation (`redirect-validation.ts`):** Callback URIs are constructed strictly from trusted app config (`NEXT_PUBLIC_APP_URL` / `BETTER_AUTH_URL`) — never from incoming `Host` headers — requiring HTTPS in production (HTTP allowed only on `localhost`/`127.0.0.1` in dev/test). Post-auth return destinations are restricted to an explicit internal path allowlist (`/accounts`, `/`, `/composer`, `/media`, `/settings`).
+- **Redaction & Zero-Spend Rate Limiting:**
+  - `src/server/security/redaction.ts` strips bearer tokens, `access_token`, `refresh_token`, `client_secret`, `code_verifier`, and encrypted payloads from logs and `social_accounts.last_error_message`.
+  - `src/server/security/rate-limit.ts` applies zero-spend sliding-window rate limits on OAuth initiation, callback, and account mutations. **Multi-instance limitation:** In-memory buckets are scoped per Node.js process instance; multi-instance serverless deployments should add a shared store (PostgreSQL or Upstash Redis) while continuing to rely on authoritative DB state consumption and ownership checks.
+- **Running Mock OAuth Security Tests:** Run `npm run test` (executes `tests/oauth-security-unit.test.ts` and `tests/oauth-integration.test.ts` using synthetic credentials and `MockOAuthProvider` against Neon PostgreSQL) and `npm run test:e2e` (executes `e2e/accounts-oauth.spec.ts` against production `next start`).
 
 ---
 

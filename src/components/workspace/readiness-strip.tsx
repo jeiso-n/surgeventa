@@ -41,7 +41,7 @@ export async function ReadinessStrip() {
   const dbDetail = !dbHealth.configured
     ? "Provide DATABASE_URL before Milestone 2"
     : dbHealth.connected
-      ? `PostgreSQL ${dbHealth.serverVersion?.split(" ")[0] ?? ""} · ${dbHealth.schemaTablesCount ?? 0}/10 tables · ${dbHealth.latencyMs ?? 0}ms`
+      ? `PostgreSQL ${dbHealth.serverVersion?.split(" ")[0] ?? ""} · ${dbHealth.schemaTablesCount ?? 0}/11 tables · ${dbHealth.latencyMs ?? 0}ms`
       : (dbHealth.error ?? "Unable to reach Neon PostgreSQL");
 
   const metrics: StatusMetric[] = [

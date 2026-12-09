@@ -87,7 +87,8 @@ export async function checkDatabaseHealth(): Promise<DatabaseHealthResult> {
               'posts',
               'post_targets',
               'post_media_attachments',
-              'post_platform_drafts'
+              'post_platform_drafts',
+              'oauth_authorization_states'
             )
         ) AS tables_count
     `);

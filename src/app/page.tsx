@@ -202,19 +202,31 @@ async function AuthenticatedDashboard() {
       {/* Upcoming Modules Honest Empty States */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
-          <CardHeader>
-            <CardTitle>Connected Social Accounts</CardTitle>
-            <CardDescription>
-              OAuth tokens are encrypted server-side with AES-256-GCM and never exposed to the
-              browser.
-            </CardDescription>
+          <CardHeader className="sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <CardTitle>Connected Social Accounts</CardTitle>
+              <CardDescription>
+                Server-side OAuth 2.0 + PKCE foundation with AES-256-GCM encrypted token storage.
+              </CardDescription>
+            </div>
+            <Badge variant={summary.connectedAccountsCount > 0 ? "brand" : "neutral"}>
+              {summary.connectedAccountsCount} Connected
+            </Badge>
           </CardHeader>
           <CardContent>
             <EmptyState
               icon={<Link2 className="h-4 w-4" aria-hidden="true" />}
               title={`${summary.connectedAccountsCount} connected social accounts`}
-              description="Official OAuth connection flows will be enabled in Milestone 4. Drafts prepared today can already target platforms ahead of connecting accounts."
-              badge={<Badge variant="neutral">Milestone 4</Badge>}
+              description="Review provider readiness, security controls, and account connections in the Social Accounts workspace. Real provider adapters require separate review before enabling."
+              badge={
+                <Link
+                  href="/accounts"
+                  className="text-xs font-medium text-brand hover:underline inline-flex items-center gap-1"
+                >
+                  Open Accounts
+                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              }
             />
           </CardContent>
         </Card>

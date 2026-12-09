@@ -22,6 +22,13 @@
       "when": 1796670308327,
       "tag": "0002_volatile_cargill",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796807491477,
+      "tag": "0003_freezing_speed",
+      "breakpoints": true
     }
   ]
 }
