@@ -38,6 +38,7 @@ describe("token-cipher (AES-256-GCM)", () => {
   it("rejects invalid encryption key formats", () => {
     expect(() => parseEncryptionKey("too-short")).toThrow(/64-character hexadecimal/);
     expect(() => parseEncryptionKey("z".repeat(64))).toThrow(/64-character hexadecimal/);
+    expect(() => parseEncryptionKey("")).toThrow(/64-character hexadecimal/);
   });
 
   it("rejects empty plaintext tokens", () => {

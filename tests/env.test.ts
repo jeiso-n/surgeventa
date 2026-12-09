@@ -25,6 +25,14 @@ describe("environment validation and readiness", () => {
     expect(readiness.cronSecretConfigured).toBe(false);
   });
 
+  it("treats a missing token encryption key as unconfigured", () => {
+    const readiness = getEnvironmentReadiness({
+      TOKEN_ENCRYPTION_KEY: undefined,
+    });
+
+    expect(readiness.tokenEncryptionKeyValid).toBe(false);
+  });
+
   it("reports ready when valid non-placeholder values are supplied", () => {
     const readiness = getEnvironmentReadiness({
       DATABASE_URL: "postgresql://app:realpass@ep-cool-sky-123-pooler.us-east-2.aws.neon.tech/surgeventa?sslmode=require",
